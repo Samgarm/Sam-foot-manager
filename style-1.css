@@ -1,0 +1,108 @@
+* { box-sizing: border-box; }
+
+body {
+    font-family: 'Trebuchet MS', Arial, sans-serif;
+    background: linear-gradient(160deg, #063a1e, #0a5c2e, #0d3320);
+    color: #f0fff4;
+    text-align: center;
+    padding: 20px;
+    min-height: 100vh;
+    margin: 0;
+}
+
+h1 { color: #ffd166; text-shadow: 2px 2px 6px rgba(0,0,0,0.6); font-size: 26px; }
+h2 { color: #7ee787; border-bottom: 2px solid #2e7d4f; padding-bottom: 6px; margin-top: 10px; }
+
+.monnaie { font-size: 20px; color: #ffd166; font-weight: bold; margin: 10px 0; }
+
+.badge {
+    background: rgba(126,231,135,0.15);
+    border: 1px solid #7ee787;
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+}
+
+.section {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid #2e7d4f;
+    border-radius: 14px;
+    padding: 12px;
+    margin: 16px 0;
+}
+
+.boite {
+    background: rgba(0,0,0,0.25);
+    border-radius: 10px;
+    padding: 10px;
+    margin: 10px 0;
+    max-height: 240px;
+    overflow-y: auto;
+    text-align: left;
+    font-size: 14px;
+}
+
+input, select {
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 15px;
+    margin: 8px 0;
+    width: 85%;
+    max-width: 300px;
+    text-align: center;
+}
+
+button {
+    background: linear-gradient(145deg, #1b7a3d, #0d4f24);
+    color: white;
+    border: 1px solid #7ee787;
+    padding: 10px 18px;
+    margin: 6px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+button:active { transform: scale(0.96); background: #7ee787; color: #0d3320; }
+
+.erreur { color: #ff6b6b; font-weight: bold; }
+
+.ligneJoueur {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    background: rgba(255,255,255,0.06);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin: 4px 0;
+}
+.ligneJoueur span { cursor: pointer; }
+
+.blesse { opacity: 0.5; }
+.suspendu { color: #ffb703; }
+
+.rangLigne {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.panelFlottant {
+    position: fixed;
+    top: 10%;
+    left: 5%;
+    right: 5%;
+    background: #0d3320;
+    border: 2px solid #ffd166;
+    border-radius: 16px;
+    padding: 20px;
+    z-index: 999;
+    box-shadow: 0 0 30px rgba(0,0,0,0.6);
+    text-align: left;
+    max-height: 75vh;
+    overflow-y: auto;
+}

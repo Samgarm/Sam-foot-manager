@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manager Ultime — Football</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="connexion" class="ecran">
+  <h1>⚽ Manager Ultime</h1>
+  <p>Entrez votre code de connexion :</p>
+  <input type="text" id="codeInput" placeholder="Votre code">
+  <button onclick="seConnecter()">Se connecter</button>
+  <p id="messageConnexion" class="erreur"></p>
+</div>
+
+<div id="creationClub" class="ecran" style="display:none;">
+  <h1>🏟️ Crée ton club</h1>
+  <input type="text" id="nomManagerInput" placeholder="Ton nom de manager"><br>
+
+  <p><b>Option 1 :</b> reprendre un club légendaire</p>
+  <div id="listeClubsExistants" class="boite"></div>
+
+  <p><b>Option 2 :</b> créer ton propre club depuis zéro</p>
+  <input type="text" id="nomClubInput" placeholder="Nom de ton club"><br>
+  <p>Couleur du club :</p>
+  <select id="couleurClubInput">
+    <option value="🔴">🔴 Rouge</option>
+    <option value="🔵">🔵 Bleu</option>
+    <option value="🟢">🟢 Vert</option>
+    <option value="🟡">🟡 Jaune</option>
+    <option value="⚫">⚫ Noir</option>
+    <option value="⚪">⚪ Blanc</option>
+  </select>
+  <p>Budget de départ : 150M 🪙</p>
+  <button onclick="creerClub(null)">Fonder mon propre club</button>
+</div>
+
+<div id="accueil" class="ecran" style="display:none; position:relative;">
+  <h1><span id="couleurAffiche"></span> <span id="nomClubAffiche"></span></h1>
+  <p class="badge">Manager : <span id="nomManagerAffiche"></span></p>
+  <p class="monnaie">💰 <span id="budgetAffiche">0</span> M 🪙</p>
+  <p id="evenementAleatoire" class="erreur"></p>
+
+  <div class="section">
+    <h2>📰 Actualités / Résultats</h2>
+    <div id="actualitesBox" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>👕 Mon effectif</h2>
+    <div id="effectifBox" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>🎯 Tactique</h2>
+    <select id="tactiqueInput">
+      <option value="offensive">⚔️ Offensive</option>
+      <option value="equilibree" selected>⚖️ Équilibrée</option>
+      <option value="defensive">🛡️ Défensive</option>
+    </select>
+    <button onclick="sauvegarderTactique()">Valider la tactique</button>
+  </div>
+
+  <div class="section">
+    <h2>💸 Marché des transferts</h2>
+    <select id="filtrePosteMarche" onchange="afficherMarche()">
+      <option value="">Tous les postes</option>
+      <option value="Gardien">Gardien</option>
+      <option value="Défenseur">Défenseur</option>
+      <option value="Milieu">Milieu</option>
+      <option value="Attaquant">Attaquant</option>
+    </select>
+    <input type="text" id="rechercheJoueur" placeholder="Rechercher un joueur..." oninput="afficherMarche()">
+    <div id="marcheBox" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>🔁 Historique des transferts</h2>
+    <div id="historiqueTransferts" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>🏗️ Stade & Revenus</h2>
+    <p id="infosStade"></p>
+    <button onclick="ameliorerStade()">⬆️ Améliorer le stade</button>
+  </div>
+
+  <div class="section">
+    <h2>🏆 Classement du championnat</h2>
+    <div id="classementBox" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>📅 Prochains matchs</h2>
+    <div id="calendrierBox" class="boite"></div>
+  </div>
+
+  <div class="section">
+    <h2>💬 Chat des managers</h2>
+    <div id="chatBox" class="boite"></div>
+    <input type="text" id="messageInput" placeholder="Écrire un message...">
+    <button onclick="envoyerMessage()">Envoyer</button>
+  </div>
+
+  <div class="section">
+    <h2>🥇 Palmarès</h2>
+    <div id="palmaresBox" class="boite"></div>
+  </div>
+
+  <button onclick="seDeconnecter()" style="background:#8b0000; margin-top:20px;">🚪 Se déconnecter</button>
+</div>
+
+<div id="panelJoueur" class="panelFlottant" style="display:none;">
+  <h2 id="panelNomJoueur"></h2>
+  <p id="panelInfosJoueur"></p>
+  <div id="panelActionsJoueur"></div>
+  <button onclick="fermerPanel()">Fermer</button>
+</div>
+
+<script type="module" src="script.js"></script>
+</body>
+</html>
