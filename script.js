@@ -19,11 +19,34 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
 const CODE_COMMUN = "MANAGER2026";
+const CARACTERES_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans O/0 ni I/1, pour éviter les confusions
 let monId = "";
 let monClub = {};
 let tousLesClubs = [];
 let monEffectif = [];
 let marcheActuel = [];
+let modeJeuChoisi = "vieillissement";
+
+async function genererCodeConnexionUnique() {
+    let code;
+    let existe = true;
+    while (existe) {
+        code = "";
+        for (let i = 0; i < 6; i++) code += CARACTERES_CODE[Math.floor(Math.random() * CARACTERES_CODE.length)];
+        const snap = await getDocs(query(collection(db, "fmClubs"), where("codeConnexion", "==", code)));
+        existe = !snap.empty;
+    }
+    return code;
+}
+
+const NOMS_INFRA = {
+    entrainement: "🏋️ Centre d'entraînement",
+    capaciteStade: "🏟️ Capacité du stade",
+    conditionsStade: "🌱 Conditions du stade",
+    entreprise: "🏢 Partenariats & Sponsors",
+    infirmerie: "🩺 Infirmerie",
+    physio: "💪 Physiothérapie"
+};
 
 const CLUBS_LEGENDAIRES = [
     ["Real Matrid","⚪"], ["FC Barcilone","🔵"], ["Manchestir Unayted","🔴"], ["Liverpul FC","🔴"],
@@ -41,7 +64,62 @@ function afficherClubsExistants() {
     });
 }
 
-// ================== Génération du monde (1000 joueurs) ==================
+// ================== Étoiles & confiance ==================
+function etoiles(valeur) {
+    let n = valeur >= 70 ? 5 : valeur >= 40 ? 4 : valeur >= 20 ? 3 : valeur >= 8 ? 2 : 1;
+    return "⭐".repeat(n) + "☆".repeat(5 - n);
+}
+function confianceConseil(pos, total) {
+    if (total === 0) return "Inconnue";
+    if (pos <= Math.ceil(total / 3)) return "🟢 Excellente";
+    if (pos <= Math.ceil(2 * total / 3)) return "🟡 Égal à la moyenne";
+    return "🔴 Faible";
+}
+
+// ================== Génération des joueurs (stats + âge + potentiel) ==================
+const OFFSETS_POSTE = {
+    "Gardien":    { defense:15, attaque:-30, passe:-5, technique:-5, physique:5,  rythme:-5 },
+    "Défenseur":  { defense:12, attaque:-15, passe:0,  technique:-3, physique:5,  rythme:0 },
+    "Milieu":     { defense:-3, attaque:0,   passe:12, technique:8,  physique:0,  rythme:3 },
+    "Attaquant":  { defense:-15,attaque:15,  passe:-3, technique:5,  physique:0,  rythme:8 }
+};
+function clamp(v) { return Math.max(20, Math.min(99, Math.round(v))); }
+function genererStats(valeur, poste) {
+    const base = Math.min(95, 45 + Math.sqrt(valeur) * 5);
+    const off = OFFSETS_POSTE[poste] || OFFSETS_POSTE["Milieu"];
+    const bruit = () => (Math.random() * 16 - 8);
+    return {
+        defense: clamp(base + off.defense + bruit()),
+        attaque: clamp(base + off.attaque + bruit()),
+        passe: clamp(base + off.passe + bruit()),
+        technique: clamp(base + off.technique + bruit()),
+        physique: clamp(base + off.physique + bruit()),
+        rythme: clamp(base + off.rythme + bruit())
+    };
+}
+function genererAge() {
+    const roll = Math.random();
+    return 17 + Math.floor(Math.pow(roll, 1.4) * 18); // skew jeune, 17-34
+}
+function genererPotentiel(age) {
+    const r = Math.random();
+    if (age <= 20) return r < 0.6 ? "Élevé" : r < 0.9 ? "Moyen" : "Faible";
+    if (age <= 25) return r < 0.3 ? "Élevé" : r < 0.8 ? "Moyen" : "Faible";
+    if (age <= 29) return r < 0.1 ? "Élevé" : r < 0.6 ? "Moyen" : "Faible";
+    return r < 0.2 ? "Moyen" : "Faible";
+}
+function creerJoueurComplet(nom, poste, nationalite, valeur, ageForce) {
+    const age = ageForce || genererAge();
+    return {
+        nom, poste, nationalite, age, valeur,
+        valeurMin: Math.max(1, Math.round(valeur * 0.8)),
+        valeurMax: Math.round(valeur * 1.35) || 1,
+        potentiel: genererPotentiel(age),
+        stats: genererStats(valeur, poste),
+        proprietaire: null, blesse: false, suspendu: false, buts: 0, retraite: false
+    };
+}
+
 const SUPERSTARS = [
     ["L. Miessi","Attaquant","🇦🇷",100], ["C. Renaldo","Attaquant","🇵🇹",95], ["K. Mbape","Attaquant","🇫🇷",98],
     ["E. Holand","Attaquant","🇳🇴",96], ["K. De Bruyn","Milieu","🇧🇪",80], ["Ney-Mar","Attaquant","🇧🇷",75],
@@ -69,7 +147,7 @@ function genererMondeJoueurs() {
     const postesPonderes = ["Gardien","Défenseur","Défenseur","Défenseur","Milieu","Milieu","Milieu","Attaquant","Attaquant"];
 
     let joueurs = [];
-    SUPERSTARS.forEach((s, i) => joueurs.push({ nom: s[0], poste: s[1], nationalite: s[2], valeur: s[3], proprietaire: null, blesse: false, suspendu: false, buts: 0 }));
+    SUPERSTARS.forEach(s => joueurs.push(creerJoueurComplet(s[0], s[1], s[2], s[3], 22 + Math.floor(Math.random()*10))));
 
     let compteur = 0;
     while (joueurs.length < 1000) {
@@ -78,33 +156,33 @@ function genererMondeJoueurs() {
         const nationalite = nations[Math.floor(Math.random() * nations.length)];
         const roll = Math.random();
         let valeur;
-        if (roll < 0.60) valeur = 2 + Math.floor(Math.random() * 8);       // 2-10M jeunes espoirs
-        else if (roll < 0.85) valeur = 10 + Math.floor(Math.random() * 20); // 10-30M solides
-        else if (roll < 0.97) valeur = 30 + Math.floor(Math.random() * 40); // 30-70M très bons
-        else valeur = 70 + Math.floor(Math.random() * 30);                 // 70-100M superstars génériques
-        joueurs.push({ nom: nom + "-" + compteur, poste, nationalite, valeur, proprietaire: null, blesse: false, suspendu: false, buts: 0 });
+        if (roll < 0.60) valeur = 2 + Math.floor(Math.random() * 8);
+        else if (roll < 0.85) valeur = 10 + Math.floor(Math.random() * 20);
+        else if (roll < 0.97) valeur = 30 + Math.floor(Math.random() * 40);
+        else valeur = 70 + Math.floor(Math.random() * 30);
+        joueurs.push(creerJoueurComplet(nom + "-" + compteur, poste, nationalite, valeur));
         compteur++;
     }
     return joueurs;
 }
 
-async function initialiserMondeSiBesoin() {
+async function initialiserMondeSiBesoin(mode) {
     const etatSnap = await getDoc(doc(db, "fmMonde", "etat"));
     if (etatSnap.exists() && etatSnap.data().genere) return;
 
     const joueurs = genererMondeJoueurs();
     for (let lot = 0; lot < joueurs.length; lot += 450) {
         const batch = writeBatch(db);
-        joueurs.slice(lot, lot + 450).forEach((j, i) => {
+        joueurs.slice(lot, lot + 450).forEach((j) => {
             const ref = doc(collection(db, "fmJoueurs"));
             batch.set(ref, j);
         });
         await batch.commit();
     }
-    await setDoc(doc(db, "fmMonde", "etat"), { genere: true, journeeActuelle: 0, dernierCalcul: Date.now(), saison: 1 });
+    await setDoc(doc(db, "fmMonde", "etat"), { genere: true, journeeActuelle: 0, dernierCalcul: Date.now(), saison: 1, mode: mode || "vieillissement" });
 }
 
-// ================== Connexion / création de club ==================
+// ================== Connexion / mode de jeu / création de club ==================
 window.seConnecter = async function() {
     const code = document.getElementById('codeInput').value.trim();
     const messageEl = document.getElementById('messageConnexion');
@@ -117,8 +195,14 @@ window.seConnecter = async function() {
             if (snap.exists()) { monId = savedId; monClub = snap.data(); afficherAccueil(); return; }
         }
         document.getElementById('connexion').style.display = 'none';
-        document.getElementById('creationClub').style.display = 'block';
-        afficherClubsExistants();
+        const etatSnap = await getDoc(doc(db, "fmMonde", "etat"));
+        if (!etatSnap.exists()) {
+            document.getElementById('modeJeu').style.display = 'block';
+        } else {
+            modeJeuChoisi = etatSnap.data().mode || "vieillissement";
+            document.getElementById('creationClub').style.display = 'block';
+            afficherClubsExistants();
+        }
         return;
     }
     const snap = await getDoc(doc(db, "fmClubs", code));
@@ -126,7 +210,25 @@ window.seConnecter = async function() {
         monId = code; monClub = snap.data();
         localStorage.setItem('fm_id', code);
         afficherAccueil();
-    } else { messageEl.innerText = "Code invalide."; }
+        return;
+    }
+    const rechercheCode = await getDocs(query(collection(db, "fmClubs"), where("codeConnexion", "==", code.toUpperCase())));
+    if (!rechercheCode.empty) {
+        const d = rechercheCode.docs[0];
+        monId = d.id; monClub = d.data();
+        localStorage.setItem('fm_id', d.id);
+        afficherAccueil();
+        return;
+    }
+    messageEl.innerText = "Code invalide.";
+};
+
+window.validerModeJeu = function() {
+    const choix = document.querySelector('input[name="modeJeu"]:checked');
+    modeJeuChoisi = choix ? choix.value : "vieillissement";
+    document.getElementById('modeJeu').style.display = 'none';
+    document.getElementById('creationClub').style.display = 'block';
+    afficherClubsExistants();
 };
 
 window.creerClub = async function(nomExistant, couleurExistante) {
@@ -145,27 +247,64 @@ window.creerClub = async function(nomExistant, couleurExistante) {
     }
 
     const nouvelId = "C" + Date.now();
+    const codeConnexion = await genererCodeConnexionUnique();
     const data = {
-        nomManager, nomClub, couleur, budget: 150, tactique: "equilibree",
+        nomManager, nomClub, couleur, budget: 150, tactique: "equilibree", codeConnexion,
         points: 0, victoires: 0, nuls: 0, defaites: 0, butsPour: 0, butsContre: 0,
-        stadeNiveau: 1, trophees: []
+        infra: { entrainement: 1, capaciteStade: 1, conditionsStade: 1, entreprise: 1, infirmerie: 1, physio: 1 },
+        trophees: []
     };
     await setDoc(doc(db, "fmClubs", nouvelId), data);
+    await genererEffectifDepart(nouvelId);
     monId = nouvelId; monClub = data;
     localStorage.setItem('fm_id', nouvelId);
+    alert(`🔑 Ton code de connexion personnel est : ${codeConnexion}\n\nNote-le bien ! Il te permet de retrouver ton club sur un autre téléphone, ou si tu perds tes données. Entre-le simplement à la place du code commun sur l'écran de connexion.`);
     afficherAccueil();
 };
 
+// Génère un effectif de départ complet (20 joueurs modestes) pour ne jamais commencer les mains vides
+async function genererEffectifDepart(clubId) {
+    const composition = [
+        ["Gardien", 2], ["Défenseur", 6], ["Milieu", 7], ["Attaquant", 5]
+    ];
+    const prenoms = ["Kevin","Marco","Diego","Luca","Karim","Sami","Youssef","Omar","Bruno","Carlos","Ivan","Milan","Erik","Nils","Adam","Leo","Mateo","Pablo","Andrei","Boris"];
+    const noms = ["Silva","Santos","Muller","Weber","Rossi","Bianchi","Garcia","Fernandez","Novak","Kowalski","Dubois","Martin","Andersen","Nilsson","Hansen","Berg","Costa","Almeida","Popescu","Ivanov"];
+    const nations = ["🇧🇷","🇦🇷","🇪🇸","🇮🇹","🇩🇪","🇫🇷","🇬🇧","🇵🇹","🇳🇱","🇧🇪","🇭🇷","🇸🇳","🇳🇬","🇲🇦","🇹🇷"];
+
+    const batch = writeBatch(db);
+    let c = 0;
+    composition.forEach(([poste, nb]) => {
+        for (let i = 0; i < nb; i++) {
+            const nom = prenoms[Math.floor(Math.random()*prenoms.length)][0] + ". " + noms[Math.floor(Math.random()*noms.length)] + "-" + Date.now() + c;
+            const nationalite = nations[Math.floor(Math.random()*nations.length)];
+            const valeur = 2 + Math.floor(Math.random() * 9); // 2-10M, joueurs modestes de club de départ
+            const age = 19 + Math.floor(Math.random() * 12);
+            const j = creerJoueurComplet(nom, poste, nationalite, valeur, age);
+            j.proprietaire = clubId;
+            batch.set(doc(collection(db, "fmJoueurs")), j);
+            c++;
+        }
+    });
+    await batch.commit();
+}
+
 async function afficherAccueil() {
     document.getElementById('connexion').style.display = 'none';
+    document.getElementById('modeJeu').style.display = 'none';
     document.getElementById('creationClub').style.display = 'none';
     document.getElementById('accueil').style.display = 'block';
 
-    await initialiserMondeSiBesoin();
+    await initialiserMondeSiBesoin(modeJeuChoisi);
+    if (!monClub.infra) monClub.infra = { entrainement: 1, capaciteStade: 1, conditionsStade: 1, entreprise: 1, infirmerie: 1, physio: 1 };
+    if (!monClub.codeConnexion) {
+        monClub.codeConnexion = await genererCodeConnexionUnique();
+        await updateDoc(doc(db, "fmClubs", monId), { codeConnexion: monClub.codeConnexion });
+    }
 
     document.getElementById('nomClubAffiche').innerText = monClub.nomClub;
     document.getElementById('couleurAffiche').innerText = monClub.couleur;
     document.getElementById('nomManagerAffiche').innerText = monClub.nomManager || "?";
+    document.getElementById('codeConnexionAffiche').innerText = monClub.codeConnexion;
     document.getElementById('budgetAffiche').innerText = monClub.budget;
 
     demarrerChat();
@@ -173,7 +312,7 @@ async function afficherAccueil() {
     demarrerMarche();
     demarrerHistoriqueTransferts();
     demarrerClassement();
-    demarrerStade();
+    demarrerInfra();
     demarrerCalendrier();
     demarrerPalmares();
     await verifierJourneeAutomatique();
@@ -204,11 +343,12 @@ function demarrerEffectif() {
         ["Gardien","Défenseur","Milieu","Attaquant"].forEach(poste => {
             monEffectif.filter(j => j.poste === poste).forEach(j => {
                 const etat = j.blesse ? " 🩹" : j.suspendu ? " 🟥" : "";
-                box.innerHTML += `<div class="ligneJoueur ${j.blesse?'blesse':''}"><span onclick="voirJoueur('${j.id}')">${j.nationalite} ${j.nom} (${j.poste})${etat} — ${j.valeur}M</span></div>`;
+                box.innerHTML += `<div class="ligneJoueur ${j.blesse?'blesse':''}"><span onclick="voirJoueur('${j.id}')">${j.nationalite} ${j.nom} (${j.poste}) — ${j.age} ans — ${etoiles(j.valeur)}${etat}</span></div>`;
             });
         });
     });
 }
+window.etoiles = etoiles;
 
 window.sauvegarderTactique = async function() {
     const tactique = document.getElementById('tactiqueInput').value;
@@ -217,11 +357,11 @@ window.sauvegarderTactique = async function() {
     alert("Tactique enregistrée : " + tactique);
 };
 
-// ================== Marché des transferts ==================
+// ================== Marché des transferts (négociation) ==================
 function demarrerMarche() {
     onSnapshot(query(collection(db, "fmJoueurs"), where("proprietaire", "==", null), limit(200)), (snap) => {
         marcheActuel = [];
-        snap.forEach(d => marcheActuel.push({ id: d.id, ...d.data() }));
+        snap.forEach(d => { const j = { id: d.id, ...d.data() }; if (!j.retraite) marcheActuel.push(j); });
         afficherMarche();
     });
 }
@@ -235,20 +375,27 @@ window.afficherMarche = function() {
         .sort((a,b) => b.valeur - a.valeur)
         .slice(0, 60)
         .forEach(j => {
-            box.innerHTML += `<div class="ligneJoueur"><span onclick="voirJoueur('${j.id}')">${j.nationalite} ${j.nom} (${j.poste}) — ${j.valeur}M</span><button onclick="acheterJoueur('${j.id}')">Acheter</button></div>`;
+            box.innerHTML += `<div class="ligneJoueur"><span onclick="voirJoueur('${j.id}')">${j.nationalite} ${j.nom} (${j.poste}) — ${j.age} ans — ${etoiles(j.valeur)}<br><small>Valeur demandée : ${j.valeurMin}-${j.valeurMax}M · Potentiel : ${j.potentiel}</small></span><button onclick="negocierJoueur('${j.id}')">Négocier</button></div>`;
         });
 };
 
-window.acheterJoueur = async function(idJoueur) {
+window.negocierJoueur = async function(idJoueur) {
     const j = marcheActuel.find(x => x.id === idJoueur);
     if (!j) return;
-    if (monClub.budget < j.valeur) { alert("Budget insuffisant."); return; }
+    const saisie = prompt(`Le club demande entre ${j.valeurMin}M et ${j.valeurMax}M pour ${j.nom}.\nVotre offre (en M) :`, j.valeurMin);
+    if (saisie === null) return;
+    const offre = parseFloat(saisie);
+    if (isNaN(offre)) { alert("Montant invalide."); return; }
+    if (offre < j.valeurMin) { alert("❌ Offre refusée, c'est trop bas pour ce club."); return; }
+    const prixFinal = Math.min(offre, j.valeurMax);
+    if (prixFinal > monClub.budget) { alert("Budget insuffisant pour ce montant."); return; }
+
     await updateDoc(doc(db, "fmJoueurs", idJoueur), { proprietaire: monId });
-    monClub.budget -= j.valeur;
+    monClub.budget -= prixFinal;
     await updateDoc(doc(db, "fmClubs", monId), { budget: monClub.budget });
     document.getElementById('budgetAffiche').innerText = monClub.budget;
-    await addDoc(collection(db, "fmTransferts"), { texte: `${monClub.nomClub} recrute ${j.nom} pour ${j.valeur}M 🪙 !`, date: serverTimestamp() });
-    alert(`${j.nom} rejoint ${monClub.nomClub} !`);
+    await addDoc(collection(db, "fmTransferts"), { texte: `${monClub.nomClub} recrute ${j.nom} pour ${prixFinal}M 🪙 !`, date: serverTimestamp() });
+    alert(`✅ Accord trouvé ! ${j.nom} rejoint ${monClub.nomClub} pour ${prixFinal}M.`);
 };
 
 window.vendreJoueur = async function(idJoueur) {
@@ -272,19 +419,28 @@ function demarrerHistoriqueTransferts() {
     });
 }
 
-// ================== Stade ==================
-function demarrerStade() {
-    document.getElementById('infosStade').innerText = `Niveau ${monClub.stadeNiveau} — revenu par match : ${monClub.stadeNiveau * 5}M 🪙`;
+// ================== Infrastructures & confiance du conseil ==================
+function demarrerInfra() {
+    const box = document.getElementById('infraBox'); box.innerHTML = "";
+    Object.keys(NOMS_INFRA).forEach(type => {
+        const niveau = monClub.infra[type] || 1;
+        const cout = niveau >= 5 ? null : niveau * 20;
+        box.innerHTML += `<div class="ligneJoueur"><span>${NOMS_INFRA[type]}<br>${"★".repeat(niveau)}${"☆".repeat(5-niveau)}</span>${cout ? `<button onclick="ameliorerInfra('${type}')">⬆️ ${cout}M</button>` : `<span>Max</span>`}</div>`;
+    });
+    const revenu = (monClub.infra.capaciteStade || 1) * 4 + (monClub.infra.entreprise || 1) * 2;
+    document.getElementById('infosStade').innerText = `Revenu estimé par match : ${revenu}M 🪙`;
 }
-window.ameliorerStade = async function() {
-    const cout = monClub.stadeNiveau * 30;
-    if (monClub.budget < cout) { alert(`Il faut ${cout}M pour améliorer le stade.`); return; }
+window.ameliorerInfra = async function(type) {
+    const niveau = monClub.infra[type] || 1;
+    if (niveau >= 5) { alert("Niveau maximum atteint !"); return; }
+    const cout = niveau * 20;
+    if (monClub.budget < cout) { alert(`Il faut ${cout}M pour améliorer ce secteur.`); return; }
     monClub.budget -= cout;
-    monClub.stadeNiveau += 1;
-    await updateDoc(doc(db, "fmClubs", monId), { budget: monClub.budget, stadeNiveau: monClub.stadeNiveau });
+    monClub.infra[type] = niveau + 1;
+    await updateDoc(doc(db, "fmClubs", monId), { budget: monClub.budget, infra: monClub.infra });
     document.getElementById('budgetAffiche').innerText = monClub.budget;
-    demarrerStade();
-    alert("Stade amélioré au niveau " + monClub.stadeNiveau + " !");
+    demarrerInfra();
+    alert(NOMS_INFRA[type] + " amélioré au niveau " + monClub.infra[type] + " !");
 };
 
 // ================== Classement ==================
@@ -297,6 +453,9 @@ function demarrerClassement() {
         tousLesClubs.forEach((c, i) => {
             box.innerHTML += `<div class="rangLigne"><span>#${i+1} ${c.couleur} ${c.nomClub}</span><span>${c.points} pts (${c.victoires}V ${c.nuls}N ${c.defaites}D)</span></div>`;
         });
+        const posMoi = tousLesClubs.findIndex(c => c.id === monId) + 1;
+        const confBox = document.getElementById('confianceConseil');
+        if (confBox && posMoi > 0) confBox.innerText = `Confiance du conseil : ${confianceConseil(posMoi, tousLesClubs.length)}`;
     });
 }
 
@@ -323,9 +482,14 @@ function demarrerPalmares() {
 
 function forceClub(club, effectifClub) {
     if (effectifClub.length === 0) return 20;
-    const somme = effectifClub.reduce((s,j) => s + j.valeur * (j.blesse || j.suspendu ? 0.3 : 1), 0);
+    const somme = effectifClub.reduce((s,j) => {
+        const moyenneStats = j.stats ? Object.values(j.stats).reduce((a,b)=>a+b,0) / 6 : j.valeur;
+        const malus = j.blesse || j.suspendu ? 0.3 : 1;
+        return s + moyenneStats * malus;
+    }, 0);
     const modifTactique = club.tactique === "offensive" ? 1.15 : club.tactique === "defensive" ? 0.9 : 1;
-    return somme * modifTactique;
+    const modifEntrainement = 1 + ((club.infra?.entrainement || 1) - 1) * 0.03;
+    return somme * modifTactique * modifEntrainement;
 }
 
 async function simulerMatch(clubA, clubB, effA, effB) {
@@ -335,7 +499,6 @@ async function simulerMatch(clubA, clubB, effA, effB) {
     const butsA = Math.max(0, Math.round((fA/totalForce) * 4 + (Math.random()*2 - 1)));
     const butsB = Math.max(0, Math.round((fB/totalForce) * 4 + (Math.random()*2 - 1)));
 
-    // homme du match : joueur le plus cher côté vainqueur, qui marque
     const buteurs = [];
     const attaquantsA = effA.filter(j => j.poste === "Attaquant" && !j.blesse && !j.suspendu);
     for (let i = 0; i < butsA; i++) if (attaquantsA.length) buteurs.push(attaquantsA[Math.floor(Math.random()*attaquantsA.length)]);
@@ -343,17 +506,18 @@ async function simulerMatch(clubA, clubB, effA, effB) {
     for (let i = 0; i < butsB; i++) if (attaquantsB.length) buteurs.push(attaquantsB[Math.floor(Math.random()*attaquantsB.length)]);
     for (const b of buteurs) await updateDoc(doc(db, "fmJoueurs", b.id), { buts: (b.buts||0) + 1 });
 
-    // blessures/cartons aléatoires
-    for (const eff of [effA, effB]) {
-        if (Math.random() < 0.12 && eff.length) {
+    // blessures/cartons, atténués par infirmerie/physio
+    for (const [eff, club] of [[effA, clubA], [effB, clubB]]) {
+        const reduction = 1 - (((club.infra?.infirmerie || 1) + (club.infra?.physio || 1)) * 0.015);
+        if (Math.random() < 0.12 * Math.max(0.5, reduction) && eff.length) {
             const victime = eff[Math.floor(Math.random()*eff.length)];
             const type = Math.random() < 0.5 ? "blesse" : "suspendu";
             await updateDoc(doc(db, "fmJoueurs", victime.id), { [type]: true });
         }
     }
 
-    const revenuA = clubA.stadeNiveau * 5;
-    const revenuB = Math.round(clubB.stadeNiveau * 2);
+    const revenuA = (clubA.infra?.capaciteStade || 1) * 4 + (clubA.infra?.entreprise || 1) * 2;
+    const revenuB = Math.round(((clubB.infra?.capaciteStade || 1) * 4 + (clubB.infra?.entreprise || 1) * 2) * 0.4);
 
     let updateA = { budget: clubA.budget + revenuA, butsPour: clubA.butsPour + butsA, butsContre: clubA.butsContre + butsB };
     let updateB = { budget: clubB.budget + revenuB, butsPour: clubB.butsPour + butsB, butsContre: clubB.butsContre + butsA };
@@ -389,13 +553,54 @@ async function verifierJourneeAutomatique() {
     const nouvelleJournee = (etat.journeeActuelle || 0) + 1;
     await updateDoc(doc(db, "fmMonde", "etat"), { journeeActuelle: nouvelleJournee, dernierCalcul: Date.now() });
 
-    if (nouvelleJournee % 10 === 0) await cloturerSaison();
+    if (nouvelleJournee % 10 === 0) await cloturerSaison(etat.mode || "vieillissement");
 
     document.getElementById('evenementAleatoire').innerText = `📅 Journée ${nouvelleJournee} jouée ! Consultez les actualités.`;
     demarrerActualites();
 }
 
-async function cloturerSaison() {
+async function appliquerVieillissement() {
+    const snap = await getDocs(collection(db, "fmJoueurs"));
+    let joueurs = []; snap.forEach(d => joueurs.push({ id: d.id, ...d.data() }));
+    const actifs = joueurs.filter(j => !j.retraite);
+    const retraites = [];
+
+    for (let lot = 0; lot < actifs.length; lot += 400) {
+        const batch = writeBatch(db);
+        actifs.slice(lot, lot + 400).forEach(j => {
+            const nouvelAge = (j.age || 25) + 1;
+            let partRetraite = false;
+            if (nouvelAge >= 32) {
+                const chance = Math.min(0.9, (nouvelAge - 31) * 0.15);
+                if (Math.random() < chance) partRetraite = true;
+            }
+            if (partRetraite) {
+                retraites.push(j);
+                batch.update(doc(db, "fmJoueurs", j.id), { retraite: true, proprietaire: null, age: nouvelAge });
+            } else {
+                batch.update(doc(db, "fmJoueurs", j.id), { age: nouvelAge });
+            }
+        });
+        await batch.commit();
+    }
+
+    // remplace chaque retraité par un jeune espoir pour garder un vivier riche
+    if (retraites.length) {
+        const remplacants = retraites.map(j => {
+            const roll = Math.random();
+            let valeur = roll < 0.7 ? 2 + Math.floor(Math.random()*8) : roll < 0.93 ? 10 + Math.floor(Math.random()*20) : 30 + Math.floor(Math.random()*30);
+            return creerJoueurComplet(j.nom.split("-")[0] + "-" + Date.now() + Math.floor(Math.random()*1000), j.poste, j.nationalite, valeur, 17 + Math.floor(Math.random()*4));
+        });
+        for (let lot = 0; lot < remplacants.length; lot += 400) {
+            const batch = writeBatch(db);
+            remplacants.slice(lot, lot + 400).forEach(j => batch.set(doc(collection(db, "fmJoueurs")), j));
+            await batch.commit();
+        }
+        await addDoc(collection(db, "fmTransferts"), { texte: `🎂 Fin de saison : ${retraites.length} joueur(s) prennent leur retraite, de nouveaux talents arrivent !`, date: serverTimestamp() });
+    }
+}
+
+async function cloturerSaison(mode) {
     const clubsSnap = await getDocs(collection(db, "fmClubs"));
     let clubs = []; clubsSnap.forEach(d => clubs.push({ id: d.id, ...d.data() }));
     clubs.sort((a,b) => b.points - a.points || (b.butsPour-b.butsContre) - (a.butsPour-a.butsContre));
@@ -416,27 +621,40 @@ async function cloturerSaison() {
 
     await addDoc(collection(db, "fmSaisons"), { saison: (await getDoc(doc(db,"fmMonde","etat"))).data().saison || 1, champion: clubs[0].nomClub, date: serverTimestamp() });
 
-    // reset points pour la nouvelle saison
     for (const c of clubs) await updateDoc(doc(db, "fmClubs", c.id), { points: 0, victoires: 0, nuls: 0, defaites: 0, butsPour: 0, butsContre: 0 });
     const etatRef = doc(db, "fmMonde", "etat");
     const etatSnap = await getDoc(etatRef);
     await updateDoc(etatRef, { saison: (etatSnap.data().saison || 1) + 1 });
+
+    if (mode && mode !== "classique") await appliquerVieillissement();
 }
 
 function demarrerActualites() {
     onSnapshot(query(collection(db, "fmTransferts"), orderBy("date", "desc")), (snap) => {
         const box = document.getElementById('actualitesBox'); box.innerHTML = "";
         let c = 0;
-        snap.forEach(d => { if (c < 10 && d.data().texte.includes("RÉSULTAT")) { box.innerHTML += `<p>${d.data().texte}</p>`; c++; } });
+        snap.forEach(d => { if (c < 10 && (d.data().texte.includes("RÉSULTAT") || d.data().texte.includes("retraite"))) { box.innerHTML += `<p>${d.data().texte}</p>`; c++; } });
     });
 }
 
-// ================== Panel joueur ==================
+// ================== Panel joueur (stats complètes) ==================
 window.voirJoueur = function(idJoueur) {
     const j = monEffectif.find(x => x.id === idJoueur) || marcheActuel.find(x => x.id === idJoueur);
     if (!j) return;
     document.getElementById('panelNomJoueur').innerText = `${j.nationalite} ${j.nom}`;
-    document.getElementById('panelInfosJoueur').innerHTML = `Poste : ${j.poste}<br>Valeur : ${j.valeur}M 🪙<br>Buts cette saison : ${j.buts||0}<br>${j.blesse ? "🩹 Blessé" : ""} ${j.suspendu ? "🟥 Suspendu" : ""}`;
+    const s = j.stats || {};
+    document.getElementById('panelInfosJoueur').innerHTML = `
+        Poste : ${j.poste} · Âge : ${j.age} ans<br>
+        Note : ${etoiles(j.valeur)}<br>
+        Potentiel de développement : <b>${j.potentiel}</b><br>
+        Valeur demandée : ${j.valeurMin}-${j.valeurMax}M 🪙<br>
+        Buts cette saison : ${j.buts||0}<br>
+        ${j.blesse ? "🩹 Blessé " : ""}${j.suspendu ? "🟥 Suspendu" : ""}
+        <div class="statGrid">
+            <span>DÉFENSE <b>${s.defense??"-"}</b></span><span>PASSE <b>${s.passe??"-"}</b></span>
+            <span>ATTAQUE <b>${s.attaque??"-"}</b></span><span>TECHNIQUE <b>${s.technique??"-"}</b></span>
+            <span>PHYSIQUE <b>${s.physique??"-"}</b></span><span>RYTHME <b>${s.rythme??"-"}</b></span>
+        </div>`;
     const actions = document.getElementById('panelActionsJoueur');
     actions.innerHTML = j.proprietaire === monId ? `<button onclick="vendreJoueur('${j.id}')">Vendre (70% valeur)</button>` : "";
     document.getElementById('panelJoueur').style.display = 'block';
