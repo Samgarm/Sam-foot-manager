@@ -4,7 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Manager Ultime — Football</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#08210f">
 </head>
 <body>
 
@@ -14,6 +21,17 @@
   <input type="text" id="codeInput" placeholder="Votre code">
   <button onclick="seConnecter()">Se connecter</button>
   <p id="messageConnexion" class="erreur"></p>
+</div>
+
+<div id="modeJeu" class="ecran" style="display:none;">
+  <h1>🆕 Nouveau jeu</h1>
+  <p>Vous êtes le premier à lancer la partie du groupe ! Choisissez le mode de jeu (il s'appliquera à tout le monde) :</p>
+  <div class="boite">
+    <label class="ligneJoueur"><input type="radio" name="modeJeu" value="classique"> <span>Classique — les joueurs ne vieillissent pas et ne prennent jamais leur retraite</span></label>
+    <label class="ligneJoueur"><input type="radio" name="modeJeu" value="vieillissement" checked> <span>Réaliste — les joueurs vieillissent et peuvent partir en retraite à la fin de chaque saison</span></label>
+    <label class="ligneJoueur"><input type="radio" name="modeJeu" value="veteran"> <span>Vétéran — comme "Réaliste", avec un effectif de départ un peu plus âgé et expérimenté</span></label>
+  </div>
+  <button onclick="validerModeJeu()">Continuer</button>
 </div>
 
 <div id="creationClub" class="ecran" style="display:none;">
@@ -41,7 +59,9 @@
 <div id="accueil" class="ecran" style="display:none; position:relative;">
   <h1><span id="couleurAffiche"></span> <span id="nomClubAffiche"></span></h1>
   <p class="badge">Manager : <span id="nomManagerAffiche"></span></p>
+  <p class="badge">🔑 Code : <span id="codeConnexionAffiche"></span></p>
   <p class="monnaie">💰 <span id="budgetAffiche">0</span> M 🪙</p>
+  <p id="confianceConseil" class="badge"></p>
   <p id="evenementAleatoire" class="erreur"></p>
 
   <div class="section">
@@ -83,9 +103,9 @@
   </div>
 
   <div class="section">
-    <h2>🏗️ Stade & Revenus</h2>
+    <h2>🏗️ Infrastructures & Revenus</h2>
     <p id="infosStade"></p>
-    <button onclick="ameliorerStade()">⬆️ Améliorer le stade</button>
+    <div id="infraBox" class="boite"></div>
   </div>
 
   <div class="section">
@@ -121,5 +141,10 @@
 </div>
 
 <script type="module" src="script.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
 </body>
-</html>
+  </html>
